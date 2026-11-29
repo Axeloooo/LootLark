@@ -90,12 +90,12 @@ updates:
       default-days: 14
       semver-major-days: 30
     ignore:
-      # The backend targets .NET 8 and Aspire 9.5; major versions (EF Core 10,
-      # Aspire 13, ...) need a framework upgrade, so none are proposed.
+      # The backend targets .NET 8 and Aspire 13.6; major versions (EF Core 10,
+      # Aspire 17, ...) need a framework upgrade, so none are proposed.
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # Aspire packages stay on 9.5.x to match the Aspire 9.5.2 hosting
-      # (AppHost and azd); only patch releases are proposed.
+      # Aspire packages stay on 13.6.x to match the Aspire 13.6.5 hosting
+      # (AppHost); only patch releases are proposed.
       - dependency-name: "Aspire.*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       # The unit test project pins the course's test tooling on purpose

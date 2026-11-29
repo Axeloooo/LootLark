@@ -64,4 +64,4 @@ cd frontend && npm ci && npm run dev                  # also: npm run lint, npm 
 ## Known issues
 
 - NuGet: `dotnet list backend/Backend.sln package --include-transitive --vulnerable` is clean; patched versions of former transitive findings are pinned explicitly in the csproj files (MessagePack, OpenTelemetry.Api, SSH.NET, System.Net.Http, System.Text.RegularExpressions).
-- npm: `npm audit` in `frontend/` reports open findings, tracked for a follow-up; do not describe it as clean.
+- npm: `npm audit` in `frontend/` reported no findings when the dependencies were last refreshed; new advisories appear over time, so re-run it before describing it as clean.
