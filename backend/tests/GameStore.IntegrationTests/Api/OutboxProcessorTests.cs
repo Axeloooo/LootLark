@@ -29,13 +29,16 @@ public class OutboxProcessorTests : IAsyncLifetime
         // Arrange
         var messagePublisherStub = Substitute.For<IMessagePublisher>();
 
-        // 1. Seed a pending outbox message directly in the database
+        // 1. Build a pending outbox message. Its Id is set up front so the probe
+        //    can watch for it before the message is saved.
         var orderId = Guid.NewGuid();
         var paymentId = Guid.NewGuid().ToString();
         var orderPaidMessage = new OrderPaid(orderId);
+        var messageId = Guid.NewGuid();
 
         var outboxMessage = new OutboxMessage
         {
+            Id = messageId,
             MessageType = nameof(OrderPaid),
             QueueName = "orders",
             Payload = JsonSerializer.Serialize(orderPaidMessage),
@@ -46,28 +49,28 @@ public class OutboxProcessorTests : IAsyncLifetime
             RetryCount = 0
         };
 
-        // Seed the message first to get the database-generated ID
-        var setupFactory = new GameStoreWebApplicationFactory(postgres);
-        var db = setupFactory.CreateDbContext();
-        db.OutboxMessages.Add(outboxMessage);
-        await db.SaveChangesAsync(CancellationToken);
-
-        // Now outboxMessage.Id has been set by the database
-        var messageId = outboxMessage.Id;
-
         // Create interceptor to detect when the message is processed
         var probe = new OutboxMessageProcessedInterceptor(messageId);
 
-        // Create a custom WebApplicationFactory with both stubs
-        var factoryWithStub = new GameStoreWebApplicationFactory(
+        // Use a single app host. A second host started only to seed the data
+        // would run its own OutboxProcessor, which could publish the message
+        // through a different stub before this host's processor sees it.
+        await using var factoryWithStub = new GameStoreWebApplicationFactory(
             postgres,
             saveChangesInterceptor: probe,
             messagePublisher: messagePublisherStub);
 
-        // 2. Start the API (which starts OutboxProcessor as a hosted service)
-        var client = factoryWithStub.CreateClient();
+        // 2. Start the API (which runs migrations and starts OutboxProcessor as a hosted service)
+        using var client = factoryWithStub.CreateClient();
 
-        // 3. Wait for OutboxProcessor to process the message (detected by interceptor)
+        // 3. Seed the message; the processor picks it up on its next poll
+        await using (var db = factoryWithStub.CreateDbContext())
+        {
+            db.OutboxMessages.Add(outboxMessage);
+            await db.SaveChangesAsync(CancellationToken);
+        }
+
+        // Wait for OutboxProcessor to process the message (detected by interceptor)
         await probe.WaitAsync(TimeSpan.FromSeconds(30));
 
         // 4. Verify the message was published via IMessagePublisher
@@ -79,7 +82,7 @@ public class OutboxProcessorTests : IAsyncLifetime
             orderId.ToString());
 
         // 5. Verify the message was marked as processed in the database
-        var verifyDb = factoryWithStub.CreateDbContext();
+        await using var verifyDb = factoryWithStub.CreateDbContext();
         var processedMessage = await verifyDb.OutboxMessages
             .AsNoTracking()
             .FirstAsync(m => m.Id == messageId, CancellationToken);
